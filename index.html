@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BI - Avaliações de Treinamento</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        
+        .filter-tag {
+            transition: all 0.2s ease;
+        }
+        
+        .filter-tag:hover {
+            transform: scale(1.05);
+        }
+        
+        .star-display {
+            color: #fbbf24;
+        }
+        
+        .table-row {
+            transition: all 0.2s ease;
+        }
+        
+        .table-row:hover {
+            background-color: rgba(42, 85, 149, 0.05);
+        }
+        
+        .tag-material { background-color: rgba(119, 18, 123, 0.1); color: #77127B; }
+        .tag-general { background-color: rgba(42, 85, 149, 0.1); color: #2A5595; }
+        .tag-positive { background-color: rgba(34, 197, 94, 0.1); color: #16a34a; }
+        .tag-negative { background-color: rgba(239, 68, 68, 0.1); color: #dc2626; }
+        
+        .loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: #6b7280;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+        
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        
+        .active-filter {
+            background-color: rgba(42, 85, 149, 0.1) !important;
+            color: #2A5595 !important;
+            border-color: #2A5595 !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Header -->
+    <div class="text-white p-6" style="background: linear-gradient(to right, #2A5595, #77127B);">
+        <div class="max-w-7xl mx-auto">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-2xl lg:text-3xl font-bold">Dashboard de Avaliações</h1>
+                    <p class="text-sm lg:text-base opacity-90 mt-1">Análise completa dos treinamentos realizados</p>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="text-right">
+                        <p class="text-sm opacity-75">Última atualização</p>
+                        <p class="font-semibold" id="lastUpdate">10/09/2025 - 14:30</p>
+                    </div>
+                    <button onclick="refreshData()" class="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-colors">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto p-6 space-y-6">
+        <!-- Filtros -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-gray-800">Filtros</h2>
+                <button onclick="clearAllFilters()" class="text-sm text-gray-600 hover:text-gray-800 underline">
+                    Limpar todos os filtros
+                </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <!-- Período -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Período</label>
+                    <div class="space-y-2">
+                        <select id="periodFilter" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="">Todos os períodos</option>
+                            <option value="7">Últimos 7 dias</option>
+                            <option value="30">Últimos 30 dias</option>
+                            <option value="90">Últimos 90 dias</option>
+                            <option value="month">Por mês</option>
+                            <option value="custom">Data específica</option>
+                        </select>
+                        <div id="monthSelector" class="hidden">
+                            <input type="month" id="monthInput" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        </div>
+                        <div id="dateSelector" class="hidden space-y-2">
+                            <input type="date" id="startDate" placeholder="Data inicial" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <input type="date" id="endDate" placeholder="Data final" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Facilitador -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Facilitador</label>
+                    <select id="facilitatorFilter" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <option value="">Todos os facilitadores</option>
+                        <option value="Ana Pascoal">Ana Pascoal</option>
+                        <option value="Carlos Silva">Carlos Silva</option>
+                        <option value="Maria Santos">Maria Santos</option>
+                        <option value="João Oliveira">João Oliveira</option>
+                    </select>
+                </div>
+
+                <!-- Materiais -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Materiais</label>
+                    <select id="materialFilter" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <option value="">Todos os materiais</option>
+                        <option value="Slides">Slides</option>
+                        <option value="Vídeos">Vídeos</option>
+                        <option value="Apostila">Apostila</option>
+                        <option value="E-book">E-book</option>
+                        <option value="Exercícios">Exercícios</option>
+                    </select>
+                </div>
+
+                <!-- Avaliação -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Avaliação Material</label>
+                    <select id="ratingFilter" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <option value="">Todas as avaliações</option>
+                        <option value="5">5 estrelas</option>
+                        <option value="4">4 estrelas</option>
+                        <option value="3">3 estrelas</option>
+                        <option value="2">2 estrelas</option>
+                        <option value="1">1 estrela</option>
+                    </select>
+                </div>
+
+                <!-- Busca -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Buscar</label>
+                    <div class="relative">
+                        <input 
+                            type="text" 
+                            id="searchFilter" 
+                            placeholder="ID ou título do treinamento..."
+                            class="w-full p-3 pl-10 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        >
+                        <svg class="w-5 h-5 text-gray-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tags Filter -->
+            <div class="mt-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Filtrar por Tags</label>
+                <div class="flex flex-wrap gap-2" id="tagFilters">
+                    <!-- Tags serão inseridas dinamicamente -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Métricas Principais -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="card-hover bg-white rounded-2xl p-6 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-600">Total de Avaliações</p>
+                        <p class="text-2xl font-bold text-gray-800" id="totalEvaluations">0</p>
+                        <p class="text-xs text-green-600 mt-1" id="totalChange">+12% este mês</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl flex items-center justify-center" style="background: linear-gradient(to bottom right, #2A5595, #77127B);">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-hover bg-white rounded-2xl p-6 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-600">Média Geral</p>
+                        <p class="text-2xl font-bold text-gray-800" id="averageRating">0.0 ⭐</p>
+                        <p class="text-xs text-green-600 mt-1" id="ratingChange">+0.3 este mês</p>
+                    </div>
+                    <div class="w-12 h-12 bg-yellow-100 rounded-xl flex items-center justify-center">
+                        <svg class="w-6 h-6 text-yellow-600" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-hover bg-white rounded-2xl p-6 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-600">Avaliação do Treinamento</p>
+                        <p class="text-2xl font-bold text-green-600" id="trainingRating">0.0 ⭐</p>
+                        <p class="text-xs text-green-600 mt-1" id="trainingChange">+0.2 este mês</p>
+                    </div>
+                    <div class="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+                        <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-hover bg-white rounded-2xl p-6 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-gray-600">Facilitadores Ativos</p>
+                        <p class="text-2xl font-bold text-gray-800" id="activeFacilitators">0</p>
+                        <p class="text-xs text-blue-600 mt-1" id="facilitatorChange">2 novos este mês</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl flex items-center justify-center" style="background: linear-gradient(to bottom right, #E80070, #77127B);">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráficos -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-2xl p-6 shadow-sm">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">Distribuição de Avaliações - Material</h3>
+                <div class="chart-container">
+                    <canvas id="materialChart"></canvas>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-6 shadow-sm">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">Tags Mais Mencionadas</h3>
+                <div class="chart-container">
+                    <canvas id="tagsChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabela de Resultados -->
+        <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+            <div class="p-6 border-b border-gray-100">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-semibold text-gray-800">Resultados das Avaliações</h2>
+                    <div class="flex items-center space-x-3">
+                        <span class="text-sm text-gray-600">Mostrando <span id="showingCount">0</span> de <span id="totalCount">0</span> resultados</span>
+                        <select id="itemsPerPageSelect" class="px-3 py-2 border border-gray-200 rounded-lg text-sm">
+                            <option value="5">5 por página</option>
+                            <option value="10" selected>10 por página</option>
+                            <option value="25">25 por página</option>
+                            <option value="50">50 por página</option>
+                        </select>
+                        <button onclick="exportData()" class="px-4 py-2 text-white rounded-lg text-sm font-medium transition-colors" style="background: linear-gradient(to right, #2A5595, #77127B);">
+                            <svg class="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            Exportar
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onclick="sortTable('id')">
+                                ID
+                                <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
+                                </svg>
+                            </th>
+                            <th class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onclick="sortTable('title')">
+                                Título
+                                <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
+                                </svg>
+                            </th>
+                            <th class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onclick="sortTable('date')">
+                                Data
+                                <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
+                                </svg>
+                            </th>
+                            <th class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Facilitador</th>
+                            <th class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onclick="sortTable('materialRating')">
+                                Material
+                                <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
+                                </svg>
+                            </th>
+                            <th class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tags</th>
+                            <th class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="evaluationsTable" class="bg-white divide-y divide-gray-200">
+                        <!-- Dados serão inseridos via JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Estado vazio -->
+            <div id="emptyState" class="empty-state hidden">
+                <svg class="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+                <h3 class="text-lg font-medium text-gray-900 mb-2">Nenhum resultado encontrado</h3>
+                <p class="text-gray-500 mb-4">Tente ajustar os filtros para encontrar o que procura.</p>
+                <button onclick="clearAllFilters()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    Limpar Filtros
+                </button>
+            </div>
+
+            <!-- Paginação -->
+            <div class="px-6 py-4 border-t border-gray-100" id="paginationContainer">
+                <div class="flex items-center justify-between">
+                    <button class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" id="prevBtn" onclick="changePage(-1)">
+                        <svg class="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                        </svg>
+                        Anterior
+                    </button>
+                    <div class="flex space-x-2" id="pagination">
+                        <!-- Páginas serão inseridas via JavaScript -->
+                    </div>
+                    <button class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed" id="nextBtn" onclick="changePage(1)">
+                        Próximo
+                        <svg class="w-4 h-4 inline ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div id="tooltip" class="tooltip"></div>
+
+    <script>
+        // Dados simulados expandidos
+        const evaluationsData = [
+            {
+                id: "TRN-001",
+                title: "Validação cadastral",
+                date: "2025-09-10",
+                dateFormatted: "10/09/2025",
+                facilitator: "Ana Pascoal",
+                materialType: "Slides",
+                materialRating: 5,
+                trainingRating: 4.8,
+                materialTags: ["🏗️ Muito bem estruturado", "🎨 Visual atrativo", "📚 Conteúdo completo e relevante"],
+                recommendation: true,
+                evaluation: {
+                    content: "Excelente treinamento sobre validação cadastral. O material estava muito bem estruturado e o facilitador demonstrou domínio completo do assunto.",
+                    strengths: ["Clareza na explicação", "Exemplos práticos", "Material visual atrativo"],
+                    improvements: ["Mais tempo para exercícios práticos"],
+                    wouldRecommend: true,
+                    additionalComments: "Treinamento superou minhas expectativas. Muito útil para o dia a dia."
+                }
+            },
+            {
+                id: "TRN-002", 
+                title: "Gestão de Processos",
+                date: "2025-09-08",
+                dateFormatted: "08/09/2025",
+                facilitator: "Carlos Silva",
+                materialType: "Apostila",
+                materialRating: 4,
+                trainingRating: 4.2,
+                materialTags: ["✨ Conteúdo claro", "📊 Estrutura organizada", "💡 Exemplos úteis"],
+                recommendation: true,
+                evaluation: {
+                    content: "Bom treinamento sobre gestão de processos. A apostila estava bem organizada e o facilitador soube conduzir bem as discussões.",
+                    strengths: ["Conteúdo bem estruturado", "Facilitador experiente", "Exemplos do mercado"],
+                    improvements: ["Mais dinâmicas de grupo", "Material mais visual"],
+                    wouldRecommend: true,
+                    additionalComments: "Treinamento útil, mas poderia ser mais interativo."
+                }
+            },
+            {
+                id: "TRN-003",
+                title: "Atendimento ao Cliente",
+                date: "2025-09-05",
+                dateFormatted: "05/09/2025", 
+                facilitator: "Maria Santos",
+                materialType: "Vídeos",
+                materialRating: 3,
+                trainingRating: 3.5,
+                materialTags: ["📝 Conteúdo adequado, mas pode melhorar", "📋 Estrutura simples"],
+                recommendation: false,
+                evaluation: {
+                    content: "Treinamento básico sobre atendimento. Os vídeos eram informativos mas um pouco desatualizados.",
+                    strengths: ["Casos práticos", "Facilitadora acessível"],
+                    improvements: ["Atualizar material", "Mais role-plays", "Melhor qualidade dos vídeos"],
+                    wouldRecommend: false,
+                    additionalComments: "Precisa de uma atualização no conteúdo."
+                }
+            },
+            {
+                id: "TRN-004",
+                title: "Segurança da Informação",
+                date: "2025-09-03",
+                dateFormatted: "03/09/2025",
+                facilitator: "João Oliveira", 
+                materialType: "E-book",
+                materialRating: 5,
+                trainingRating: 4.9,
+                materialTags: ["🚀 Facilita o aprendizado", "⭐ Superou minhas expectativas", "🔄 Material atualizado"],
+                recommendation: true,
+                evaluation: {
+                    content: "Excelente treinamento sobre segurança da informação. O e-book estava muito completo e atualizado com as últimas práticas do mercado.",
+                    strengths: ["Conteúdo atualizado", "Facilitador especialista", "Material completo", "Exemplos reais"],
+                    improvements: ["Nenhuma sugestão"],
+                    wouldRecommend: true,
+                    additionalComments: "Melhor treinamento que já participei na empresa. Parabéns!"
+                }
+            },
+            {
+                id: "TRN-005",
+                title: "Liderança e Gestão",
+                date: "2025-09-01",
+                dateFormatted: "01/09/2025",
+                facilitator: "Ana Pascoal",
+                materialType: "Slides",
+                materialRating: 4,
+                trainingRating: 4.3,
+                materialTags: ["🎯 Visual agradável", "💡 Exemplos úteis", "📊 Estrutura organizada"],
+                recommendation: true,
+                evaluation: {
+                    content: "Treinamento muito bom sobre liderança. Os slides estavam bem elaborados e a facilitadora trouxe muitos exemplos práticos.",
+                    strengths: ["Slides bem elaborados", "Exemplos práticos", "Facilitadora experiente"],
+                    improvements: ["Mais tempo para discussões", "Exercícios em grupo"],
+                    wouldRecommend: true,
+                    additionalComments: "Recomendo para todos os gestores da empresa."
+                }
+            },
+            {
+                id: "TRN-006",
+                title: "Comunicação Eficaz",
+                date: "2025-08-28",
+                dateFormatted: "28/08/2025",
+                facilitator: "Carlos Silva",
+                materialType: "Exercícios",
+                materialRating: 2,
+                trainingRating: 2.8,
+                materialTags: ["📄 Conteúdo superficial", "🔍 Pouca clareza", "💡 Exemplos insuficientes"],
+                recommendation: false,
+                evaluation: {
+                    content: "Treinamento abaixo das expectativas. Os exercícios eram muito básicos e não agregaram muito valor.",
+                    strengths: ["Tentativa de ser prático"],
+                    improvements: ["Conteúdo mais aprofundado", "Exercícios mais desafiadores", "Material de apoio melhor"],
+                    wouldRecommend: false,
+                    additionalComments: "Esperava mais do treinamento. Precisa ser reformulado."
+                }
+            },
+            {
+                id: "TRN-007",
+                title: "Vendas e Negociação",
+                date: "2025-08-25",
+                dateFormatted: "25/08/2025",
+                facilitator: "Maria Santos",
+                materialType: "Apostila",
+                materialRating: 5,
+                trainingRating: 4.7,
+                materialTags: ["🏗️ Muito bem estruturado", "📚 Conteúdo completo e relevante", "🚀 Facilita o aprendizado"],
+                recommendation: true,
+                evaluation: {
+                    content: "Excelente treinamento de vendas! A apostila estava muito completa com técnicas atuais e a facilitadora tem muita experiência prática.",
+                    strengths: ["Apostila completa", "Facilitadora experiente", "Técnicas atuais", "Simulações práticas"],
+                    improvements: ["Mais tempo para simulações"],
+                    wouldRecommend: true,
+                    additionalComments: "Já estou aplicando as técnicas no meu trabalho. Muito útil!"
+                }
+            },
+            {
+                id: "TRN-008",
+                title: "Gestão de Tempo",
+                date: "2025-08-22",
+                dateFormatted: "22/08/2025",
+                facilitator: "João Oliveira",
+                materialType: "Vídeos",
+                materialRating: 1,
+                trainingRating: 2.1,
+                materialTags: ["😵 Conteúdo confuso", "❓ Difícil de entender", "❌ Não atendeu ao objetivo"],
+                recommendation: false,
+                evaluation: {
+                    content: "Treinamento muito confuso. Os vídeos eram longos e desorganizados, dificultando o entendimento.",
+                    strengths: ["Tema importante"],
+                    improvements: ["Reorganizar todo o conteúdo", "Vídeos mais curtos e objetivos", "Material de apoio", "Facilitador mais preparado"],
+                    wouldRecommend: false,
+                    additionalComments: "Infelizmente foi uma perda de tempo. Precisa ser completamente reformulado."
+                }
+            },
+            {
+                id: "TRN-009",
+                title: "Inovação e Criatividade",
+                date: "2025-08-20",
+                dateFormatted: "20/08/2025",
+                facilitator: "Ana Pascoal",
+                materialType: "E-book",
+                materialRating: 4,
+                trainingRating: 4.1,
+                materialTags: ["💡 Exemplos criativos", "🎨 Visual inspirador", "✨ Conteúdo motivador"],
+                recommendation: true,
+                evaluation: {
+                    content: "Treinamento inspirador sobre inovação. O e-book tinha um design muito bonito e exemplos motivadores de empresas inovadoras.",
+                    strengths: ["Design atrativo", "Exemplos inspiradores", "Conteúdo motivador"],
+                    improvements: ["Mais exercícios práticos", "Workshops hands-on"],
+                    wouldRecommend: true,
+                    additionalComments: "Me deixou mais motivado para inovar no meu trabalho."
+                }
+            },
+            {
+                id: "TRN-010",
+                title: "Trabalho em Equipe",
+                date: "2025-08-18",
+                dateFormatted: "18/08/2025",
+                facilitator: "Carlos Silva",
+                materialType: "Exercícios",
+                materialRating: 3,
+                trainingRating: 3.6,
+                materialTags: ["👥 Dinâmicas interessantes", "📝 Conteúdo básico", "🔄 Pode ser melhorado"],
+                recommendation: true,
+                evaluation: {
+                    content: "Treinamento com boas dinâmicas de grupo. Os exercícios eram interessantes mas o conteúdo teórico poderia ser mais aprofundado.",
+                    strengths: ["Dinâmicas envolventes", "Interação entre participantes", "Facilitador dinâmico"],
+                    improvements: ["Conteúdo teórico mais robusto", "Material de apoio", "Mais tempo para reflexões"],
+                    wouldRecommend: true,
+                    additionalComments: "Bom para integração da equipe, mas poderia ter mais conteúdo."
+                }
+            }
+        ];
+
+        let filteredData = [...evaluationsData];
+        let currentPage = 1;
+        let itemsPerPage = 10;
+        let selectedTagFilters = [];
+        let sortField = '';
+        let sortDirection = 'asc';
+        let materialChart = null;
+        let tagsChart = null;
+
+        // Inicializar aplicação
+        function initApp() {
+            generateTagFilters();
+            initCharts();
+            updateMetrics();
+            renderTable();
+            setupEventListeners();
+        }
+
+        // Gerar filtros de tags dinamicamente
+        function generateTagFilters() {
+            const allTags = new Set();
+            evaluationsData.forEach(item => {
+                item.materialTags.forEach(tag => {
+                    // Extrair apenas a parte textual da tag (sem emoji)
+                    const tagText = tag.replace(/^[^\w\s]+\s*/, '').trim();
+                    allTags.add(tagText);
+                });
+            });
+
+            const tagFiltersContainer = document.getElementById('tagFilters');
+            tagFiltersContainer.innerHTML = '';
+
+            Array.from(allTags).sort().forEach(tag => {
+                const button = document.createElement('button');
+                button.className = 'filter-tag px-3 py-2 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-gray-200 border border-gray-200';
+                button.textContent = tag;
+                button.onclick = () => toggleTagFilter(button, tag);
+                tagFiltersContainer.appendChild(button);
+            });
+        }
+
+        // Inicializar gráficos
+        function initCharts() {
+            // Destruir gráficos existentes se houver
+            if (materialChart) materialChart.destroy();
+            if (tagsChart) tagsChart.destroy();
+
+            // Gráfico de distribuição de avaliações
+            const materialCtx = document.getElementById('materialChart').getContext('2d');
+            const ratingCounts = [0, 0, 0, 0, 0];
+            filteredData.forEach(item => {
+                ratingCounts[item.materialRating - 1]++;
+            });
+
+            materialChart = new Chart(materialCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['1 estrela', '2 estrelas', '3 estrelas', '4 estrelas', '5 estrelas'],
+                    datasets: [{
+                        data: ratingCounts,
+                        backgroundColor: ['#ef4444', '#f97316', '#eab308', '#84cc16', '#22c55e'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 20,
+                                usePointStyle: true
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = ((context.parsed * 100) / total).toFixed(1);
+                                    return `${context.label}: ${context.parsed} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Gráfico de tags mais mencionadas
+            const tagsCtx = document.getElementById('tagsChart').getContext('2d');
+            const tagCounts = {};
+            
+            filteredData.forEach(item => {
+                item.materialTags.forEach(tag => {
+                    const tagText = tag.replace(/^[^\w\s]+\s*/, '').trim();
+                    tagCounts[tagText] = (tagCounts[tagText] || 0) + 1;
+                });
+            });
+
+            const sortedTags = Object.entries(tagCounts)
+                .sort(([,a], [,b]) => b - a)
+                .slice(0, 8);
+
+            tagsChart = new Chart(tagsCtx, {
+                type: 'bar',
+                data: {
+                    labels: sortedTags.map(([tag]) => tag.length > 20 ? tag.substring(0, 20) + '...' : tag),
+                    datasets: [{
+                        data: sortedTags.map(([,count]) => count),
+                        backgroundColor: '#2A5595',
+                        borderRadius: 8,
+                        borderSkipped: false,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                title: function(context) {
+                                    return sortedTags[context[0].dataIndex][0];
+                                },
+                                label: function(context) {
+                                    return `Menções: ${context.parsed.y}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 0
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Atualizar métricas
+        function updateMetrics() {
+            const total = filteredData.length;
+            const avgMaterialRating = total > 0 ? (filteredData.reduce((sum, item) => sum + item.materialRating, 0) / total).toFixed(1) : 0;
+            const avgTrainingRating = total > 0 ? (filteredData.reduce((sum, item) => sum + item.trainingRating, 0) / total).toFixed(1) : 0;
+            const facilitators = new Set(filteredData.map(item => item.facilitator)).size;
+
+            document.getElementById('totalEvaluations').textContent = total;
+            document.getElementById('averageRating').textContent = `${avgMaterialRating} ⭐`;
+            document.getElementById('trainingRating').textContent = `${avgTrainingRating} ⭐`;
+            document.getElementById('activeFacilitators').textContent = facilitators;
+        }
+
+        // Renderizar tabela
+        function renderTable() {
+            const tbody = document.getElementById('evaluationsTable');
+            const emptyState = document.getElementById('emptyState');
+            const paginationContainer = document.getElementById('paginationContainer');
+            
+            if (filteredData.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                paginationContainer.classList.add('hidden');
+                updateCounts();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            paginationContainer.classList.remove('hidden');
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const pageData = filteredData.slice(startIndex, endIndex);
+
+            tbody.innerHTML = pageData.map(item => `
+                <tr class="table-row">
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.id}</td>
+                    <td class="px-6 py-4 text-sm text-gray-900">
+                        <div class="max-w-xs">
+                            <div class="font-medium">${item.title}</div>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${item.dateFormatted}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        <div class="flex items-center">
+                            <div class="w-8 h-8 bg-gray-200 rounded-full flex items-center justify-center mr-3">
+                                <span class="text-xs font-medium text-gray-600">${item.facilitator.split(' ').map(n => n[0]).join('')}</span>
+                            </div>
+                            ${item.facilitator}
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        <div class="flex items-center space-x-1">
+                            ${generateStars(item.materialRating)}
+                            <span class="ml-2 text-gray-600">(${item.materialRating})</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 text-sm text-gray-900">
+                        <div class="flex flex-wrap gap-1 max-w-xs">
+                            ${item.materialTags.slice(0, 2).map(tag => `
+                                <span class="px-2 py-1 text-xs rounded-full ${getTagClass(tag)}" title="${tag}">${tag.length > 25 ? tag.substring(0, 25) + '...' : tag}</span>
+                            `).join('')}
+                            ${item.materialTags.length > 2 ? `
+                                <span class="px-2 py-1 text-xs bg-gray-100 text-gray-600 rounded-full cursor-pointer" 
+                                      onclick="showAllTags('${item.id}')" 
+                                      title="Ver todas as tags">
+                                    +${item.materialTags.length - 2}
+                                </span>
+                            ` : ''}
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <div class="flex space-x-2">
+                            <button onclick="viewDetails('${item.id}')" class="text-blue-600 hover:text-blue-900 transition-colors" title="Ver detalhes">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                </svg>
+                            </button>
+                            <button onclick="exportSingle('${item.id}')" class="text-gray-600 hover:text-gray-900 transition-colors" title="Exportar">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+
+            updatePagination();
+            updateCounts();
+        }
+
+        // Gerar estrelas
+        function generateStars(rating) {
+            let stars = '';
+            for (let i = 1; i <= 5; i++) {
+                if (i <= rating) {
+                    stars += '<span class="star-display">⭐</span>';
+                } else {
+                    stars += '<span class="text-gray-300">⭐</span>';
+                }
+            }
+            return stars;
+        }
+
+        // Obter classe da tag
+        function getTagClass(tag) {
+            const tagLower = tag.toLowerCase();
+            if (tagLower.includes('estruturado') || tagLower.includes('atrativo') || tagLower.includes('completo')) {
+                return 'tag-material';
+            } else if (tagLower.includes('confuso') || tagLower.includes('superficial') || tagLower.includes('insuficientes')) {
+                return 'tag-negative';
+            } else if (tagLower.includes('claro') || tagLower.includes('úteis') || tagLower.includes('organizada')) {
+                return 'tag-positive';
+            }
+            return 'tag-general';
+        }
+
+        // Atualizar paginação
+        function updatePagination() {
+            const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+            const pagination = document.getElementById('pagination');
+            
+            pagination.innerHTML = '';
+            
+            // Mostrar no máximo 5 páginas
+            let startPage = Math.max(1, currentPage - 2);
+            let endPage = Math.min(totalPages, startPage + 4);
+            
+            if (endPage - startPage < 4) {
+                startPage = Math.max(1, endPage - 4);
+            }
+
+            for (let i = startPage; i <= endPage; i++) {
+                const button = document.createElement('button');
+                button.className = `px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
+                    i === currentPage 
+                        ? 'bg-blue-600 text-white' 
+                        : 'text-gray-700 bg-white border border-gray-300 hover:bg-gray-50'
+                }`;
+                button.textContent = i;
+                button.onclick = () => goToPage(i);
+                pagination.appendChild(button);
+            }
+
+            document.getElementById('prevBtn').disabled = currentPage === 1;
+            document.getElementById('nextBtn').disabled = currentPage === totalPages || totalPages === 0;
+        }
+
+        // Atualizar contadores
+        function updateCounts() {
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = Math.min(startIndex + itemsPerPage, filteredData.length);
+            const showing = filteredData.length > 0 ? endIndex - startIndex : 0;
+            
+            document.getElementById('showingCount').textContent = showing;
+            document.getElementById('totalCount').textContent = filteredData.length;
+        }
+
+        // Navegar páginas
+        function changePage(direction) {
+            const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+            const newPage = currentPage + direction;
+            if (newPage >= 1 && newPage <= totalPages) {
+                currentPage = newPage;
+                renderTable();
+            }
+        }
+
+        function goToPage(page) {
+            currentPage = page;
+            renderTable();
+        }
+
+        // Ordenação
+        function sortTable(field) {
+            if (sortField === field) {
+                sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortField = field;
+                sortDirection = 'asc';
+            }
+
+            filteredData.sort((a, b) => {
+                let aVal = a[field];
+                let bVal = b[field];
+
+                if (field === 'date') {
+                    aVal = new Date(a.date);
+                    bVal = new Date(b.date);
+                }
+
+                if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+                if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+                return 0;
+            });
+
+            currentPage = 1;
+            renderTable();
+        }
+
+        // Filtros
+        function applyFilters() {
+            const period = document.getElementById('periodFilter').value;
+            const facilitator = document.getElementById('facilitatorFilter').value;
+            const material = document.getElementById('materialFilter').value;
+            const rating = document.getElementById('ratingFilter').value;
+            const search = document.getElementById('searchFilter').value.toLowerCase();
+
+            filteredData = evaluationsData.filter(item => {
+                // Filtro de período
+                let periodMatch = true;
+                if (period) {
+                    const itemDate = new Date(item.date);
+                    const now = new Date();
+                    
+                    if (period === 'month') {
+                        const monthInput = document.getElementById('monthInput').value;
+                        if (monthInput) {
+                            const [year, month] = monthInput.split('-');
+                            const itemMonth = itemDate.getMonth() + 1;
+                            const itemYear = itemDate.getFullYear();
+                            periodMatch = itemYear.toString() === year && itemMonth.toString().padStart(2, '0') === month;
+                        }
+                    } else if (period === 'custom') {
+                        const startDate = document.getElementById('startDate').value;
+                        const endDate = document.getElementById('endDate').value;
+                        if (startDate && endDate) {
+                            const start = new Date(startDate);
+                            const end = new Date(endDate);
+                            periodMatch = itemDate >= start && itemDate <= end;
+                        }
+                    } else {
+                        const daysAgo = new Date(now.getTime() - (parseInt(period) * 24 * 60 * 60 * 1000));
+                        periodMatch = itemDate >= daysAgo;
+                    }
+                }
+
+                // Filtro de facilitador
+                const facilitatorMatch = !facilitator || item.facilitator === facilitator;
+
+                // Filtro de material
+                const materialMatch = !material || item.materialType === material;
+
+                // Filtro de avaliação
+                const ratingMatch = !rating || item.materialRating.toString() === rating;
+
+                // Filtro de busca
+                const searchMatch = !search || 
+                    item.id.toLowerCase().includes(search) || 
+                    item.title.toLowerCase().includes(search);
+
+                // Filtro de tags
+                const tagMatch = selectedTagFilters.length === 0 || 
+                    selectedTagFilters.some(tag => 
+                        item.materialTags.some(itemTag => itemTag.toLowerCase().includes(tag.toLowerCase()))
+                    );
+
+                return periodMatch && facilitatorMatch && materialMatch && ratingMatch && searchMatch && tagMatch;
+            });
+
+            currentPage = 1;
+            updateMetrics();
+            initCharts();
+            renderTable();
+        }
+
+        // Toggle filtro de tag
+        function toggleTagFilter(button, tag) {
+            if (selectedTagFilters.includes(tag)) {
+                selectedTagFilters = selectedTagFilters.filter(t => t !== tag);
+                button.classList.remove('active-filter');
+            } else {
+                selectedTagFilters.push(tag);
+                button.classList.add('active-filter');
+            }
+            applyFilters();
+        }
+
+        // Limpar todos os filtros
+        function clearAllFilters() {
+            document.getElementById('periodFilter').value = '';
+            document.getElementById('facilitatorFilter').value = '';
+            document.getElementById('materialFilter').value = '';
+            document.getElementById('ratingFilter').value = '';
+            document.getElementById('searchFilter').value = '';
+            document.getElementById('monthInput').value = '';
+            document.getElementById('startDate').value = '';
+            document.getElementById('endDate').value = '';
+            
+            // Esconder seletores de data
+            document.getElementById('monthSelector').classList.add('hidden');
+            document.getElementById('dateSelector').classList.add('hidden');
+            
+            selectedTagFilters = [];
+            document.querySelectorAll('.filter-tag').forEach(button => {
+                button.classList.remove('active-filter');
+            });
+
+            filteredData = [...evaluationsData];
+            currentPage = 1;
+            updateMetrics();
+            initCharts();
+            renderTable();
+        }
+
+        // Configurar event listeners
+        function setupEventListeners() {
+            document.getElementById('periodFilter').addEventListener('change', function() {
+                const value = this.value;
+                const monthSelector = document.getElementById('monthSelector');
+                const dateSelector = document.getElementById('dateSelector');
+                
+                if (value === 'month') {
+                    monthSelector.classList.remove('hidden');
+                    dateSelector.classList.add('hidden');
+                } else if (value === 'custom') {
+                    dateSelector.classList.remove('hidden');
+                    monthSelector.classList.add('hidden');
+                } else {
+                    monthSelector.classList.add('hidden');
+                    dateSelector.classList.add('hidden');
+                }
+                applyFilters();
+            });
+            
+            document.getElementById('facilitatorFilter').addEventListener('change', applyFilters);
+            document.getElementById('materialFilter').addEventListener('change', applyFilters);
+            document.getElementById('ratingFilter').addEventListener('change', applyFilters);
+            document.getElementById('searchFilter').addEventListener('input', debounce(applyFilters, 300));
+            document.getElementById('monthInput').addEventListener('change', applyFilters);
+            document.getElementById('startDate').addEventListener('change', applyFilters);
+            document.getElementById('endDate').addEventListener('change', applyFilters);
+            
+            document.getElementById('itemsPerPageSelect').addEventListener('change', function() {
+                itemsPerPage = parseInt(this.value);
+                currentPage = 1;
+                renderTable();
+            });
+        }
+
+        // Debounce function
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+
+        // Ações
+        function viewDetails(id) {
+            const item = evaluationsData.find(e => e.id === id);
+            if (item) {
+                showEvaluationModal(item);
+            }
+        }
+
+        function showEvaluationModal(item) {
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4';
+            modal.onclick = (e) => {
+                if (e.target === modal) closeModal(modal);
+            };
+
+            modal.innerHTML = `
+                <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-gray-100">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="text-2xl font-bold text-gray-800">${item.title}</h2>
+                                <p class="text-gray-600 mt-1">Avaliação ${item.id} - ${item.dateFormatted}</p>
+                            </div>
+                            <button onclick="closeModal(this.closest('.fixed'))" class="text-gray-400 hover:text-gray-600 transition-colors">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="p-6 space-y-6">
+                        <!-- Informações Básicas -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="space-y-4">
+                                <div>
+                                    <h3 class="text-lg font-semibold text-gray-800 mb-3">Informações do Treinamento</h3>
+                                    <div class="space-y-2">
+                                        <div class="flex justify-between">
+                                            <span class="text-gray-600">Facilitador:</span>
+                                            <span class="font-medium">${item.facilitator}</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="text-gray-600">Tipo de Material:</span>
+                                            <span class="font-medium">${item.materialType}</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="text-gray-600">Data:</span>
+                                            <span class="font-medium">${item.dateFormatted}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-4">
+                                <div>
+                                    <h3 class="text-lg font-semibold text-gray-800 mb-3">Avaliações</h3>
+                                    <div class="space-y-3">
+                                        <div class="flex justify-between items-center">
+                                            <span class="text-gray-600">Material:</span>
+                                            <div class="flex items-center space-x-2">
+                                                ${generateStars(item.materialRating)}
+                                                <span class="font-medium">(${item.materialRating}/5)</span>
+                                            </div>
+                                        </div>
+                                        <div class="flex justify-between items-center">
+                                            <span class="text-gray-600">Treinamento:</span>
+                                            <div class="flex items-center space-x-2">
+                                                ${generateStars(Math.round(item.trainingRating))}
+                                                <span class="font-medium">(${item.trainingRating}/5)</span>
+                                            </div>
+                                        </div>
+                                        <div class="flex justify-between items-center">
+                                            <span class="text-gray-600">Recomendaria:</span>
+                                            <span class="font-medium ${item.evaluation.wouldRecommend ? 'text-green-600' : 'text-red-600'}">
+                                                ${item.evaluation.wouldRecommend ? '✅ Sim' : '❌ Não'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Avaliação Detalhada -->
+                        <div class="space-y-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Avaliação Detalhada</h3>
+                            
+                            <div class="bg-gray-50 rounded-xl p-4">
+                                <h4 class="font-medium text-gray-800 mb-2">Comentário Geral</h4>
+                                <p class="text-gray-700">${item.evaluation.content}</p>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div class="bg-green-50 rounded-xl p-4">
+                                    <h4 class="font-medium text-green-800 mb-2">✅ Pontos Fortes</h4>
+                                    <ul class="space-y-1">
+                                        ${item.evaluation.strengths.map(strength => `
+                                            <li class="text-green-700">• ${strength}</li>
+                                        `).join('')}
+                                    </ul>
+                                </div>
+
+                                <div class="bg-orange-50 rounded-xl p-4">
+                                    <h4 class="font-medium text-orange-800 mb-2">🔄 Sugestões de Melhoria</h4>
+                                    <ul class="space-y-1">
+                                        ${item.evaluation.improvements.map(improvement => `
+                                            <li class="text-orange-700">• ${improvement}</li>
+                                        `).join('')}
+                                    </ul>
+                                </div>
+                            </div>
+
+                            <div class="bg-blue-50 rounded-xl p-4">
+                                <h4 class="font-medium text-blue-800 mb-2">💬 Comentários Adicionais</h4>
+                                <p class="text-blue-700">${item.evaluation.additionalComments}</p>
+                            </div>
+                        </div>
+
+                        <!-- Tags -->
+                        <div class="space-y-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Tags do Material</h3>
+                            <div class="flex flex-wrap gap-2">
+                                ${item.materialTags.map(tag => `
+                                    <span class="px-3 py-2 text-sm rounded-full ${getTagClass(tag)}">${tag}</span>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-6 border-t border-gray-100 flex justify-end space-x-3">
+                        <button onclick="exportSingle('${item.id}')" class="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors">
+                            Exportar Avaliação
+                        </button>
+                        <button onclick="closeModal(this.closest('.fixed'))" class="px-4 py-2 text-white rounded-lg transition-colors" style="background: linear-gradient(to right, #2A5595, #77127B);">
+                            Fechar
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            document.body.appendChild(modal);
+        }
+
+        function closeModal(modal) {
+            modal.remove();
+        }
+
+        function exportSingle(id) {
+            const item = evaluationsData.find(e => e.id === id);
+            if (item) {
+                const data = `ID,Título,Data,Facilitador,Avaliação Material,Recomenda,Tags\n"${item.id}","${item.title}","${item.dateFormatted}","${item.facilitator}","${item.materialRating}","${item.recommendation ? 'Sim' : 'Não'}","${item.materialTags.join('; ')}"`;
+                downloadCSV(data, `avaliacao_${id}.csv`);
+            }
+        }
+
+        function exportData() {
+            let csv = 'ID,Título,Data,Facilitador,Avaliação Material,Recomenda,Tags\n';
+            filteredData.forEach(item => {
+                csv += `"${item.id}","${item.title}","${item.dateFormatted}","${item.facilitator}","${item.materialRating}","${item.recommendation ? 'Sim' : 'Não'}","${item.materialTags.join('; ')}"\n`;
+            });
+            downloadCSV(csv, 'avaliacoes_treinamento.csv');
+        }
+
+        function downloadCSV(data, filename) {
+            const blob = new Blob([data], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            if (link.download !== undefined) {
+                const url = URL.createObjectURL(blob);
+                link.setAttribute('href', url);
+                link.setAttribute('download', filename);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        }
+
+        function showAllTags(id) {
+            const item = evaluationsData.find(e => e.id === id);
+            if (item) {
+                alert(`Todas as tags para ${item.title}:\n\n${item.materialTags.join('\n')}`);
+            }
+        }
+
+        function refreshData() {
+            document.body.classList.add('loading');
+            setTimeout(() => {
+                document.getElementById('lastUpdate').textContent = new Date().toLocaleString('pt-BR');
+                document.body.classList.remove('loading');
+                updateMetrics();
+                initCharts();
+                renderTable();
+            }, 1000);
+        }
+
+        // Inicializar aplicação quando DOM estiver carregado
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9812c3ed6482f1d1',t:'MTc1ODIxODY2Mi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
